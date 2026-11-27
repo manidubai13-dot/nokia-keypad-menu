@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Mani Links</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 4px;
+    width: 240px;
+    max-width: 100%;
+    background: #ffffff;
+    color: #111111;
+    font: 15px/1.25 Arial, Helvetica, sans-serif;
+  }
+  h1 {
+    font-size: 15px;
+    margin: 2px 0 6px;
+    padding-bottom: 3px;
+    border-bottom: 1px solid #cccccc;
+  }
+  a.item {
+    display: block;
+    padding: 7px 6px;
+    margin-bottom: 4px;
+    background: #e8eef7;
+    color: #111111;
+    text-decoration: none;
+    border: 2px solid #e8eef7;
+    font-weight: bold;
+  }
+  a.item:focus, a.item:hover {
+    background: #1a4fa0;
+    color: #ffffff;
+    border-color: #000000;
+    outline: none;
+  }
+  .note {
+    font-size: 11px;
+    color: #444444;
+    margin-top: 6px;
+  }
+</style>
+</head>
+<body>
+<h1>Mani Keypad Menu</h1>
+<a class="item" href="https://www.google.com" rel="noopener noreferrer" data-key="1">1 Google</a>
+<a class="item" href="https://gemini.google.com" rel="noopener noreferrer" data-key="2">2 Gemini</a>
+<a class="item" href="https://mail.google.com" rel="noopener noreferrer" data-key="3">3 Gmail</a>
+<a class="item" href="https://drive.google.com" rel="noopener noreferrer" data-key="4">4 Drive</a>
+<a class="item" href="https://web.whatsapp.com" rel="noopener noreferrer" data-key="5">5 WhatsApp</a>
+<a class="item" href="https://outlook.office.com/mail" rel="noopener noreferrer" data-key="6">6 Outlook</a>
+<a class="item" href="https://sap.tabreed.ae/sap/bc/ui2/flp?sap-client=100&sap-language=EN#Shell-home" rel="noopener noreferrer" data-key="7">7 SAP</a>
+<a class="item" href="https://maps.google.com/?q=Abu+Dhabi" rel="noopener noreferrer" data-key="8">8 Google Maps</a>
+<div class="note">Keys 1-8 or Up/Down + Select</div>
+<script>
+(function () {
+  var links = document.querySelectorAll('a.item');
+  if (!links.length) return;
+  var idx = 0;
+  links[0].focus();
+
+  document.addEventListener('keydown', function (e) {
+    var k = e.key;
+    for (var n = 0; n < links.length; n++) {
+      if (links[n].getAttribute('data-key') === k) {
+        e.preventDefault();
+        window.location.assign(links[n].href);
+        return;
+      }
+    }
+    if (k === 'ArrowDown' || k === 'Down') {
+      idx = (idx + 1) % links.length;
+      links[idx].focus();
+      e.preventDefault();
+    } else if (k === 'ArrowUp' || k === 'Up') {
+      idx = (idx - 1 + links.length) % links.length;
+      links[idx].focus();
+      e.preventDefault();
+    } else if (k === 'Enter') {
+      e.preventDefault();
+      window.location.assign(links[idx].href);
+    }
+  });
+})();
+</script>
+</body>
+</html>
