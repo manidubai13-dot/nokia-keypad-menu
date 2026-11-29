@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Route</title>
+<style>
+  body { margin: 0; padding: 4px; background: #fff; color: #111; font: 15px/1.25 Arial, sans-serif; }
+  h1 { font-size: 15px; margin: 2px 0 4px; }
+  input[type=text] { width: 95%; font-size: 15px; margin-bottom: 4px; }
+  button { font-size: 15px; padding: 4px 8px; margin-right: 4px; }
+  #out { margin-top: 6px; }
+  .big { font-size: 17px; font-weight: bold; }
+  ol { padding-left: 20px; margin: 4px 0; }
+  .small { font-size: 11px; color: #555; }
+  a { color: #1a4fa0; }
+</style>
+</head>
+<body>
+<h1>Route: distance and time</h1>
+<form id="f">
+  From: <input type="text" id="from" maxlength="80" placeholder="e.g. Mussafah Abu Dhabi"><br>
+  To: <input type="text" id="to" maxlength="80" placeholder="e.g. Dubai Mall"><br>
+  <button type="submit" id="go">Go</button><button type="button" id="swap">Swap</button>
+</form>
+<div id="out"></div>
+<p class="small">Map data: OpenStreetMap contributors. Routing: OSRM demo server. Driving, typical time, no live traffic.</p>
+<script>
+  // Search area. "ae" = United Arab Emirates only. Set to "" to search the whole world.
+  var COUNTRY = "ae";
+
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function withTimeout(p, ms) {
+    return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error('Timed out')); }, ms); })]);
+  }
+  function fmtKm(m) { return m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(1) + ' km'; }
+  function fmtTime(s) {
+    var min = Math.max(1, Math.round(s / 60));
+    if (min < 60) return min + ' min';
+    var h = Math.floor(min / 60), r = min % 60;
+    return h + ' h ' + r + ' min';
+  }
+  function shortName(n) { return String(n || '').split(',').slice(0, 3).join(',').trim(); }
+
+  function geocode(q) {
+    var url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=en&q=' + encodeURIComponent(q) +
+      (COUNTRY ? '&countrycodes=' + encodeURIComponent(COUNTRY) : '');
+    return withTimeout(fetch(url), 15000).then(function (r) {
+      if (!r.ok) throw new Error('Search failed (' + r.status + ')');
+      return r.json();
+    }).then(function (a) {
+      if (!a || !a.length) throw new Error('Place not found: ' + q);
+      return { lat: a[0].lat, lon: a[0].lon, name: shortName(a[0].display_name) };
+    });
+  }
+
+  function stepText(s) {
+    var m = s.maneuver || {}, t = m.type, mod = m.modifier || '', road = s.name ? ' onto ' + s.name : '';
+    if (t === 'depart') return 'Start' + (s.name ? ' on ' + s.name : '');
+    if (t === 'arrive') return 'Arrive at destination';
+    if (t === 'turn') return 'Turn ' + mod + road;
+    if (t === 'new name' || t === 'continue') return 'Continue' + road;
+    if (t === 'merge') return 'Merge ' + mod + road;
+    if (t === 'on ramp') return 'Take the ramp' + road;
+    if (t === 'off ramp') return 'Take the exit' + road;
+    if (t === 'fork') return 'Keep ' + mod + road;
+    if (t === 'end of road') return 'At end of road turn ' + mod + road;
+    if (t === 'roundabout' || t === 'rotary') return 'At roundabout take exit ' + (m.exit || '') + road;
+    return (t || 'Continue') + (mod ? ' ' + mod : '') + road;
+  }
+
+  function route(a, b) {
+    var url = 'https://router.project-osrm.org/route/v1/driving/' + a.lon + ',' + a.lat + ';' + b.lon + ',' + b.lat +
+      '?overview=false&steps=true';
+    return withTimeout(fetch(url), 20000).then(function (r) {
+      if (!r.ok) throw new Error('Routing failed (' + r.status + ')');
+      return r.json();
+    }).then(function (d) {
+      if (!d || d.code !== 'Ok' || !d.routes || !d.routes.length) throw new Error('No driving route found');
+      var rt = d.routes[0], steps = [];
+      (rt.legs || []).forEach(function (leg) { (leg.steps || []).forEach(function (s) { steps.push({ text: stepText(s), dist: s.distance }); }); });
+      return { distance: rt.distance, duration: rt.duration, steps: steps };
+    });
+  }
+
+  // Looks up both places (1 second apart, as the free services require), then the route.
+  function findRoute(fromQ, toQ) {
+    var A, B;
+    return geocode(fromQ).then(function (a) { A = a; return sleep(1200); })
+      .then(function () { return geocode(toQ); })
+      .then(function (b) { B = b; return sleep(1200); })
+      .then(function () { return route(A, B); })
+      .then(function (r) { r.from = A; r.to = B; return r; });
+  }
+
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  function render(r) {
+    var gm = 'https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=' + encodeURIComponent(r.from.lat + ',' + r.from.lon) +
+      '&destination=' + encodeURIComponent(r.to.lat + ',' + r.to.lon);
+    var h = '<div class="big">' + esc(fmtKm(r.distance)) + ' &middot; ' + esc(fmtTime(r.duration)) + '</div>' +
+      '<div class="small">From: ' + esc(r.from.name) + '<br>To: ' + esc(r.to.name) + '<br>Check these names match your places.</div><ol>';
+    r.steps.slice(0, 40).forEach(function (s) { h += '<li>' + esc(s.text) + ' (' + esc(fmtKm(s.dist)) + ')</li>'; });
+    h += '</ol><p><a href="' + esc(gm) + '">Open in Google Maps (live traffic)</a></p>';
+    return h;
+  }
+
+  if (typeof document !== 'undefined' && document.getElementById) {
+    var out = document.getElementById('out'), go = document.getElementById('go');
+    document.getElementById('swap').addEventListener('click', function () {
+      var f = document.getElementById('from'), t = document.getElementById('to'), x = f.value; f.value = t.value; t.value = x;
+    });
+    document.getElementById('f').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var a = document.getElementById('from').value.trim(), b = document.getElementById('to').value.trim();
+      if (!a || !b) { out.textContent = 'Enter both places.'; return; }
+      go.disabled = true; out.textContent = 'Searching... about 5 seconds.';
+      findRoute(a, b).then(function (r) { out.innerHTML = render(r); })
+        .catch(function (err) { out.textContent = 'Error: ' + err.message; })
+        .then(function () { go.disabled = false; });
+    });
+  }
+</script>
+</body>
+</html>
